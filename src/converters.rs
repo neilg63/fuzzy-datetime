@@ -31,21 +31,45 @@ fn expand_two_digit_year(yr: u16) -> u16 {
 }
 
 /// convert the state component of a date-time string to a valid ISO-compatible string
-pub(crate) fn to_formatted_date_string(date_srr: &str,date_order: DateOrder, splitter: Option<char>) -> Option<String> {
+/// Years before 1000 CE are zero-padded to 4 digits (e.g. "900-7-25" => "0900-07-25")
+/// and negative (BCE / astronomical) years are allowed with a leading minus sign
+/// (e.g. "-500-3-15" => "-0500-03-15"), following ISO 8601 astronomical year numbering
+/// where year 0 = 1 BCE.
+pub(crate) fn to_formatted_date_string(date_str: &str,date_order: DateOrder, splitter: Option<char>) -> Option<String> {
+    let trimmed = date_str.trim();
+    // A leading minus on the whole string marks a negative first component. With '-' as
+    // the splitter this must be stripped first, or it would just yield an empty part.
+    let (leading_negative, body) = match trimmed.strip_prefix('-') {
+      Some(rest) => (true, rest),
+      None => (false, trimmed),
+    };
     let parts: Vec<String> = if let Some(split_char) = splitter {
-      date_srr.to_parts(&split_char.to_string())
+      body.to_parts(&split_char.to_string())
     } else {
-      digits_to_date_parts(date_srr, date_order)
+      digits_to_date_parts(body, date_order)
     };
     let (yr_idx, month_idx, day_idx) = date_order.to_ymd_indices();
-    let mut date_parts: Vec<u16> = parts.into_iter()
-      .filter(|n| n.is_digits_only())
-      .map(|dp| dp.parse::<u16>().unwrap_or(0))
+    // (is_negative, digits) for each numeric component. With a non-hyphen splitter, a
+    // component may itself carry a leading minus, e.g. "15/03/-500".
+    let mut date_parts: Vec<(bool, String)> = parts.into_iter()
+      .enumerate()
+      .filter_map(|(idx, part)| {
+        let (neg, digits) = match part.strip_prefix('-') {
+          Some(rest) => (true, rest.to_string()),
+          None => (leading_negative && idx == 0, part),
+        };
+        if digits.is_digits_only() { Some((neg, digits)) } else { None }
+      })
       .collect();
     let num_parts = date_parts.len();
     while date_parts.len() < 3 {
-      date_parts.push(0);
+      date_parts.push((false, String::new()));
     }
+    // Only the year may be negative
+    if date_parts[month_idx].0 || date_parts[day_idx].0 {
+      return None;
+    }
+    let to_num = |s: &str| s.parse::<u32>().unwrap_or(0);
     // ':' is only ever a last-resort *guessed* splitter (see guess_date_splitter) for a
     // string with no real date separator at all -- most commonly a bare time string like
     // "10:10:10" with nothing to distinguish it from a date. Century expansion must not
@@ -58,13 +82,23 @@ pub(crate) fn to_formatted_date_string(date_srr: &str,date_order: DateOrder, spl
     // "12" would get expanded into a plausible-looking 2012 and the whole value silently
     // misread as a date. A *year-and-month-only* partial date (this crate's original
     // use case, e.g. "1678-6" for June 1678) is unaffected either way, since it already
-    // carries a real 4-digit year needing no expansion at all.
-    let yr_raw = date_parts[yr_idx];
-    let yr = if splitter == Some(':') || num_parts < 3 { yr_raw } else { expand_two_digit_year(yr_raw) };
-    if yr < 1000 {
-      return None;
-    }
-    let mut month = date_parts[month_idx];
+    // carries a real year of 3 or more digits needing no expansion at all.
+    let (yr_negative, yr_digits) = &date_parts[yr_idx];
+    let yr_digits_len = yr_digits.len();
+    let yr_raw = to_num(yr_digits);
+    let can_expand = !yr_negative && splitter != Some(':') && num_parts >= 3 && yr_digits_len <= 2;
+    let yr_abs = if can_expand {
+      expand_two_digit_year(yr_raw as u16) as u32
+    } else {
+      // Without expansion, a real year must be written with at least 3 digits
+      // (e.g. "900", "0900", "-500"). Shorter values are too ambiguous to be treated
+      // as years, and rejecting them keeps bare times and decimals from being misread.
+      if yr_digits_len < 3 {
+        return None;
+      }
+      yr_raw
+    };
+    let mut month = to_num(&date_parts[month_idx].1);
     // default 0 for a missing month will be set to 1
     if month < 1 {
       month = 1
@@ -73,14 +107,15 @@ pub(crate) fn to_formatted_date_string(date_srr: &str,date_order: DateOrder, spl
       return None;
     }
     // default 0 for a missing day will be set to 1
-    let mut day = date_parts[day_idx];
+    let mut day = to_num(&date_parts[day_idx].1);
     if day < 1 {
       day = 1
     }
     if day > 31 {
       return None;
     }
-    Some(format!("{:04}-{:02}-{:02}", yr, month, day))
+    let sign = if *yr_negative && yr_abs > 0 { "-" } else { "" };
+    Some(format!("{}{:04}-{:02}-{:02}", sign, yr_abs, month, day))
   }
 
 /// extract the time and millseconds components of a date-time string

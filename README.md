@@ -15,7 +15,7 @@ Add this to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-fuzzy-datetime = "0.1.0"
+fuzzy-datetime = "0.1.5"
 ```
 
 ## Core Functions
@@ -43,7 +43,7 @@ let date_opts = DateOptions::dmy('/');
 
 if let Some(sample_chrono_datetime_string) = fuzzy_to_datetime_string("09/11/2019 17:30:45", Some(date_opts), Some(':')) {
     println!("ISO 8601 string: {}", sample_chrono_datetime_string); // should be "2019-11-09T17:30:45.000Z"
-}  println!("{}", sample_chrono_datetime_string); // should be 2019-11-09T17:30:45.000Z
+}
 
 ```
 
@@ -52,11 +52,8 @@ if let Some(sample_chrono_datetime_string) = fuzzy_to_datetime_string("09/11/201
 This assumes a *Y-m-d* date order and is fully compatible with the original function used with the [julian day- converter](https://crates.io/crates/julian_day_converter) crate.
 
 ```rust
-
-let date_opts = DateOptions::dmy('/');
-
 if let Ok(sample_chrono_datetime) = iso_fuzzy_string_to_datetime("2019-11-09 17") {
-    println!("{}", sample_chrono_datetime,to_rfc3339()); // should be 2019-11-09T17:00:45.000Z
+    println!("{}", sample_chrono_datetime); // should be 2019-11-09 17:00:00
 }
 ```
 
@@ -101,3 +98,28 @@ if let Some(dt) = NaiveDateTime::from_fuzzy_iso_string(datetime_str) {
     // should print "1876-09-25 15:45:00"
 }
 ```
+
+### Dates before 1000 CE and BCE years
+
+Years with fewer than four digits are accepted and zero-padded to four digits, as ISO 8601 requires. Negative years (BCE) are written with a leading minus sign and use astronomical year numbering, where year `0` is 1 BCE, `-1` is 2 BCE, and so on. This matches chrono, so you can round-trip these dates through `NaiveDate` and `NaiveDateTime`.
+
+```rust
+assert_eq!(iso_fuzzy_to_date_string("900-7-25"), Some("0900-07-25".to_string()));
+assert_eq!(iso_fuzzy_to_date_string("-500-3-15"), Some("-0500-03-15".to_string()));
+
+// a negative year may also come last with other date orders, if the order is given explicitly
+let date_opts = DateOptions::dmy('/');
+assert_eq!(fuzzy_to_date_string("15/03/-500", Some(date_opts)), Some("-0500-03-15".to_string()));
+
+if let Some(dt) = NaiveDateTime::from_fuzzy_iso_string("900-7-25 15:45") {
+    println!("{}", dt); // prints "0900-07-25 15:45:00"
+}
+```
+
+A year must be written with at least three digits (e.g. `900`, `0900` or `-500`) unless it is a two-digit year in a full three-part date such as `21-06-23`. Two-digit years like that are expanded to a nearby century (2021 here), using a sliding pivot 20 years ahead of the current year. Short values such as `12.30` or bare times such as `10:10:10` are therefore never misread as dates.
+
+## Changes in 0.1.5
+
+- Dates before 1000 CE are now supported and zero-padded to four digits (previously rejected).
+- Negative (BCE) years are supported using ISO 8601 astronomical year numbering.
+- An empty date string is now rejected instead of falling back to `0000-01-01`.

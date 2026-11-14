@@ -89,7 +89,9 @@ pub fn fuzzy_to_date_string_with_time(dt: &str, date_opts: Option<DateOptions>) 
   }.to_string();
 	let clean_dt = dt_base.replace("T", " ").trim().to_string();
 	let mut dt_parts = clean_dt.split_whitespace();
-	let date_part = dt_parts.next().unwrap_or("0000-01-01");
+	// no date component at all => not a date (year 0 / 1 BCE is a valid year, so a
+	// placeholder date must not be substituted here)
+	let date_part = dt_parts.next()?;
   let date_options = if let Some(dt_opts) = date_opts {
     dt_opts
   } else {
@@ -399,4 +401,30 @@ mod tests {
     let dt = NaiveDateTime::from_fuzzy_iso_string(datetime_str).unwrap();
     assert_eq!(dt.to_string(), "1876-09-25 15:45:00".to_owned());
   }
+
+  #[test]
+  fn test_dates_before_1000_ce() {
+    let datetime_str = "900-7-25 15:45"; // incomplete without zero-padding
+    let dt = NaiveDateTime::from_fuzzy_iso_string(datetime_str).unwrap();
+    // chrono always zero-pads years 0-9999 to 4 digits
+    assert_eq!(dt.to_string(), "0900-07-25 15:45:00".to_owned());
+    assert_eq!(iso_fuzzy_to_date_string("900-7-25"), Some("0900-07-25".to_owned()));
+    assert_eq!(iso_fuzzy_to_date_string("0012-3-4"), Some("0012-03-04".to_owned()));
+  }
+
+  #[test]
+  fn test_negative_bce_years() {
+    assert_eq!(iso_fuzzy_to_date_string("-500-3-15"), Some("-0500-03-15".to_owned()));
+    assert_eq!(fuzzy_to_date_string("15/03/-500", Some(DateOptions::dmy('/'))), Some("-0500-03-15".to_owned()));
+    let dt = NaiveDateTime::from_fuzzy_iso_string("-500-3-15 10:30").unwrap();
+    assert_eq!(dt.to_string(), "-0500-03-15 10:30:00".to_owned());
+  }
+
+  #[test]
+  fn test_empty_string_is_not_a_date() {
+    assert_eq!(iso_fuzzy_to_date_string(""), None);
+    assert_eq!(fuzzy_to_date_string("   ", None), None);
+  }
 }
+
+
