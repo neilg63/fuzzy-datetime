@@ -8,10 +8,12 @@ mod validators;
 mod converters;
 mod detect;
 mod from_fuzzy_iso_string;
+mod clock_time;
 
 pub use date_order::{DateOrder, DateOptions};
 pub use detect::{detect_date_format_from_list, detect_date_format_from_generic_list};
 pub use from_fuzzy_iso_string::*;
+pub use clock_time::{fuzzy_to_time, fuzzy_to_time_string, fuzzy_to_datetime_string_with_time_opts, fuzzy_to_datetime_with_time_opts, TimeOptions};
 use guess::surmise_date_order_and_splitter;
 use validators::segment_is_subseconds;
 use converters::{fuzzy_to_formatted_time_parts, to_formatted_date_string};
