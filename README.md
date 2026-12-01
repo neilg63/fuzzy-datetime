@@ -17,7 +17,7 @@ Add this to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-fuzzy-datetime = "0.1.5"
+fuzzy-datetime = "0.1.6"
 ```
 
 ## Core Functions
@@ -196,7 +196,7 @@ if let Ok(dt) = fuzzy_to_datetime_with_time_opts("19.07.2026 3pm", None, TimeOpt
 - Anything out of range (`25:00`, `17:60`) or with other text in it (`2h45m`) gives `None`.
 - With `dots` on, the dot parts hours from minutes and is never a decimal point: `11.47` is `11:47:00` and `11.77` is not a time. Durations and decimal hours are outside this crate, which reads points in time.
 
-## Unreleased changes
+## Changes in 0.1.6
 
 - Added `TimeOptions`, `fuzzy_to_time_string` and `fuzzy_to_time` for times of day written with dots, AM/PM or no leading zeros.
 - Added `fuzzy_to_datetime_string_with_time_opts` and `fuzzy_to_datetime_with_time_opts` for a date followed by such a time.
